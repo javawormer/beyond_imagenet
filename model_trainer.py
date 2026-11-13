@@ -14,7 +14,7 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # A training wrapper that train a SelfDistill model
 
 class ModelTrainer():
-    def __init__(self, modelWrapper, optimizer, num_classes, num_layers, epochs=1, lr_min=0.0001, lr_max=0.001):
+    def __init__(self, modelWrapper, optimizer, num_classes, num_layers, epochs=1, lr_min=0.0001, lr_max=0.001, criterion = nn.CrossEntropyLoss(label_smoothing=0.05)):
         self.modelWrapper = modelWrapper
 
         self.num_classes = num_classes        
@@ -24,7 +24,7 @@ class ModelTrainer():
         self.lr_min = lr_min
         self.lr_max = lr_max
 
-        self.criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+        self.criterion = criterion
         self.optimizer = optimizer
 
     def set_opt_lr(self, lr):
@@ -33,32 +33,6 @@ class ModelTrainer():
         for param_group in self.optimizer.param_groups:
             param_group['lr'] = lr
           
-       
-    def fine_tune_all_old(self, dataloader, epochs=1, lr=1e-4):
-        self.turn_on_all_params() #all params are turned on for backprop
-        self.modelWrapper.train()
-
-        training_pts = len(dataloader.dataset)
-        for epoch in range(epochs):
-            predicts = 0
-            start = time.time()
-
-            for x, y in dataloader:
-                x = x.to(device)
-                y = y.to(device)
-                
-                #print(x.shape, y.shape)
-                loss, out, student_loss, teacher_loss, distill_loss = self.modelWrapper.get_loss_logit(x, y, self.criterion) 
-                                    
-                self.set_opt_lr(lr) #also reset opt grad to 0
-                loss.backward()                
-                self.optimizer.step()                
-                
-                predicts += (out.max(1)[1] == y).sum().item()
-
-
-            accu = 100.0*predicts/training_pts
-            print(f"LR: {lr:.6f} | Time: {time.time() - start:.1f} | Loss: {loss.item():.4f} | Accu: {accu:.4f}")
 
     def fine_tune_all(self, dataloader, epochs=1, lr=1e-4):
         self.turn_on_all_params()
@@ -159,25 +133,6 @@ class ModelTrainer():
         for param in self.modelWrapper.parameters():
             param.requires_grad = True
                 
-
-    def evaluate_model_old(self, test_loader, device):
-        teacher = self.modelWrapper.teacher
-        teacher.eval()  # evaluation mode
-    
-        correct = 0
-        total_samples = len(test_loader.dataset)
-    
-        with torch.no_grad():
-            for inputs, labels in test_loader:
-                inputs, labels = inputs.to(device), labels.to(device)
-                outputs = teacher(inputs)  # [B, 200]
-
-                predicted = outputs.argmax(dim=1)
-                correct += (predicted == labels).sum().item()
-    
-        accuracy = 100.0 * correct / total_samples
-        return accuracy
-
     def evaluate_model(self, test_loader, device):
         from sklearn.metrics import f1_score
     
@@ -225,11 +180,6 @@ class ModelTrainer():
 
         return accuracy
 
-    #The model predicts on both the original and flipped image for test dataset.
-    def tta_predict(self, teacher, image):
-        flips = [image, torch.flip(image, dims=[-1])]
-        outputs = [teacher(f) for f in flips]
-        return torch.stack(outputs).mean(dim=0)
 
 class EMAModelTrainer():
     def __init__(self, modelWrapper, optimizer, num_classes, num_layers, epochs=1, lr_min=0.0001, lr_max=0.001):
@@ -356,3 +306,6 @@ class EMAModelTrainer():
                 if stop_counter >= patience:
                     print(">>> Training stopped (convergence reached).")
                     break        
+
+
+

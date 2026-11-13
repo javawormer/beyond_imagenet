@@ -7,6 +7,7 @@ import os
 import math
 
 from fvcore.nn import FlopCountAnalysis, parameter_count
+from torchinfo import summary
 
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -114,11 +115,56 @@ def cutmix(x, y, alpha=0.5):
     targets_b = y[index]
     return x_cutmix, targets_a, targets_b, lam
 
-def count_params_and_shapes(model, input_size=(1, 3, 160, 160)):
-    import torch
-    import torch.nn as nn
-    from fvcore.nn import FlopCountAnalysis
+def get_output_shapes(output):
+    if torch.is_tensor(output):
+        return tuple(output.shape)
 
+    elif isinstance(output, dict):
+        return {
+            k: get_output_shapes(v)
+            for k, v in output.items()
+        }
+
+    elif isinstance(output, (list, tuple)):
+        # A shape represented as [1, 512, 14, 14]
+        if all(isinstance(v, int) for v in output):
+            return tuple(output)
+
+        return [
+            get_output_shapes(v)
+            for v in output
+        ]
+
+    else:
+        return type(output).__name__
+    
+def count_params_and_shapes(model, input_size=(1, 3, 448, 448)):
+
+    device = next(model.parameters()).device
+    dummy_input = torch.randn(*input_size).to(device)
+
+    summary(model, input_data=(dummy_input), col_names=(
+            "input_size",
+            "output_size",
+            "num_params",
+            "trainable",
+        ),
+        depth=3,
+    )
+    
+def detailed_params_and_shapes(model, input_size=(1, 3, 448, 448)):
+
+    device = next(model.parameters()).device
+    dummy_input = torch.randn(*input_size).to(device)
+
+    summary(model, input_data=(dummy_input), col_names=(
+            "input_size",
+            "output_size",
+            "num_params",
+            "trainable",
+        ),
+        depth=3,
+    )
     # ------------------------------------------------------------
     # Wrapper for models that return tuples/lists
     # ------------------------------------------------------------
@@ -216,8 +262,6 @@ def count_params_and_shapes(model, input_size=(1, 3, 160, 160)):
     # ------------------------------------------------------------
     model.eval()
 
-    device = next(model.parameters()).device
-    dummy_input = torch.randn(*input_size).to(device)
 
     with torch.no_grad():
         model(dummy_input)
@@ -251,7 +295,8 @@ def count_params_and_shapes(model, input_size=(1, 3, 160, 160)):
 
     prev_block = None
 
-    for idx, (block, name, in_shape, out_shape, params, kernels) in enumerate(layer_infos):
+    for idx, (block, name, in_shape, output, params, kernels) in enumerate(layer_infos):
+        out_shape = get_output_shapes(output)
 
         if block != prev_block:
             print(f"\nBlock: {block or '[root]'}")
@@ -291,7 +336,7 @@ def count_params_and_shapes(model, input_size=(1, 3, 160, 160)):
 
 def measure_gpu_latency_cuda_events(
     model,
-    input_shape=(1, 3, 224, 224),
+    input_shape=(1, 3, 448, 448),
     warmup_runs=100,
     benchmark_runs=1000,
     device="cuda",
