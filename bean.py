@@ -178,6 +178,7 @@ class PretrainedFilters(nn.Module):
             f = self.do(f)
     
         return self.projection(f)
+    
 # ============================================================
 # VAE: given the filtered feature vector h of input X, return its sample out of its Gaussian distribution.
 # ============================================================
