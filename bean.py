@@ -224,7 +224,6 @@ class BayesianEvidence(nn.Module):
         # --------------------------------------------------------------
         # Per-feature evidence weight
         # --------------------------------------------------------------
-        #self.feature_weight = nn.Parameter( torch.ones(latent_dim) )
         self.feature_weight = nn.Parameter(torch.zeros(latent_dim))
         
         # Log-variance bounds
