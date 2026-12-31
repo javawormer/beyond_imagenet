@@ -266,8 +266,7 @@ class SelfDistill_CUB_Wrapper(nn.Module):
 
         self.eval()
 
-        self.branch1.eval()
-        self.branch2.eval()
+        self.teacher.eval()
 
         correct = 0
         total = 0
@@ -282,27 +281,11 @@ class SelfDistill_CUB_Wrapper(nn.Module):
                 y = y.to(self.device)
     
                 # Evaluate branch 1
-                out1 = self.branch1(x)
-    
-                # Evaluate branch 2
-                out2 = self.branch2(x)
-    
-                logits1 = out1["logits"]
-                logits2 = out2["logits"]
-    
-                loss1 = self.criterion(out1, y)
-                loss2 = self.criterion(out2, y)
-    
-                # Use the better branch for prediction
-                if loss1.item() < loss2.item():
-                    logits = logits1
-                    loss = loss1
-                else:
-                    logits = logits2
-                    loss = loss2
-    
+                out = self.teacher(x)
+                logits = out["logits"]
+                loss = self.criterion(out, y)
+        
                 pred = logits.argmax(dim=1)
-    
                 correct += (pred == y).sum().item()
                 total += y.size(0)    
                 loss_sum += loss.item() * y.size(0)
@@ -395,7 +378,7 @@ def main():
         warmup_epochs=10,
     ).to(device)
 
-    count_params_and_shapes(model_1, input_size=(1, 3, 448, 448))
+    count_params_and_shapes(model_1, input_size=(1, 3, 500, 500))
 
     model.fit(train_loader, test_loader, epochs=epochs)
 
